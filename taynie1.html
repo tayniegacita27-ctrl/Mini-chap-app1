@@ -1,0 +1,207 @@
+<!DOCTYPE html><html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Message App — Fully Fixed</title>
+<style>
+:root{
+  --primary:#4a90e2;--bg:#f6f8fa;--card:#fff;--muted:#666;--danger:#d9534f;
+}
+*{box-sizing:border-box}body{font-family:Inter,Arial;margin:0;background:var(--bg);color:#111}
+.section{display:none;padding:20px}.section.active{display:block}
+input,button{font-size:14px;border-radius:8px;padding:10px;border:1px solid #ccc}
+button.main{background:var(--primary);color:#fff;font-weight:700;border:none;cursor:pointer}
+.container{display:flex;height:88vh;margin:16px;border-radius:12px;overflow:hidden;box-shadow:0 8px 28px rgba(0,0,0,.12);background:var(--card)}
+.menu{width:240px;background:var(--primary);color:#fff;padding:18px;display:flex;flex-direction:column}
+.menu button{background:transparent;color:#fff;border:none;font-weight:700;text-align:left;margin:6px 0;cursor:pointer;border-radius:8px}
+.menu button:hover{background:rgba(255,255,255,0.08)}
+.content{flex:1;padding:18px;background:var(--bg);overflow:auto}
+.friend-tile{display:flex;align-items:center;gap:12px;padding:10px;border-radius:12px;cursor:pointer}
+.friend-pfp{width:52px;height:52px;border-radius:50%;object-fit:cover}
+.chat-messages{flex:1;overflow-y:auto;padding:12px;background:#fff;border-radius:12px;margin-bottom:8px;display:flex;flex-direction:column;gap:8px}
+.bubble{max-width:75%;padding:10px 14px;border-radius:18px;font-size:14px}
+.bubble.sent{background:var(--primary);color:#fff;align-self:flex-end}
+.bubble.received{background:#eef2f5;color:#111;align-self:flex-start}
+.time{font-size:11px;color:var(--muted);margin-top:6px;text-align:right}
+#profilePic{width:110px;height:110px;border-radius:50%;object-fit:cover;border:3px solid var(--primary)}
+.search-input{padding:12px;border-radius:24px;border:1px solid #ddd;background:#fff;width:100%}
+body.dark{background:#0f1112;color:#ddd}
+</style>
+</head>
+<body><!-- LOGIN --><div class="section active" id="loginSection">
+  <h2>Login</h2>
+  <input type="text" id="loginUser" placeholder="Username">
+  <input type="password" id="loginPass" placeholder="Password">
+  <button class="main" onclick="login()">Login</button>
+  <p>No account? <span style="color:var(--primary);cursor:pointer;" onclick="showSection('signupSection')">Sign Up</span></p>
+</div><!-- SIGNUP --><div class="section" id="signupSection">
+  <h2>Sign Up</h2>
+  <input type="text" id="signupUser" placeholder="Username (3-20 letters/numbers/_)">
+  <input type="password" id="signupPass" placeholder="Password (min 4 chars)">
+  <button class="main" onclick="signup()">Create Account</button>
+  <p>Already have an account? <span style="color:var(--primary);cursor:pointer;" onclick="showSection('loginSection')">Login</span></p>
+</div><!-- APP --><div class="section" id="appSection">
+  <div class="container"><div class="menu">
+  <h3>MENU</h3>
+  <button onclick="showAppSection('messagesSection')">Messages</button>
+  <button onclick="showAppSection('addFriendsSection')">Add Friends</button>
+  <button onclick="showAppSection('settingsSection')">Settings</button>
+  <button onclick="showAppSection('profileSection')">Profile</button>
+</div>
+
+<div class="content">
+
+  <!-- MESSAGES -->
+  <div class="section" id="messagesSection">
+    <h2>Messages</h2>
+    <input id="searchDM" class="search-input" placeholder="Search friends..." oninput="filterFriends()">
+    <div id="friendList"></div>
+    <div class="chat-container">
+      <h3 id="chatWithTitle">Select a friend</h3>
+      <div id="messages" class="chat-messages"></div>
+      <div class="chat-input" style="display:flex;gap:10px;">
+        <input type="text" id="messageInput" placeholder="Type message..." oninput="typing()">
+        <button class="main" onclick="sendMessage()">Send</button>
+      </div>
+      <p id="typingIndicator" style="color:var(--muted);"></p>
+    </div>
+  </div>
+
+  <!-- ADD FRIENDS -->
+  <div class="section" id="addFriendsSection">
+    <h2>Add Friends</h2>
+    <input type="text" id="searchFriend" placeholder="Search username">
+    <button class="main" onclick="addFriend()">Send Request</button>
+    <h4>Requests</h4>
+    <ul id="friendRequests"></ul>
+  </div>
+
+  <!-- SETTINGS -->
+  <div class="section" id="settingsSection">
+    <h2>Settings</h2>
+    <button class="main" style="background:var(--danger)" onclick="logout()">Logout</button>
+  </div>
+
+  <!-- PROFILE -->
+  <div class="section" id="profileSection">
+    <div style="text-align:center;">
+      <img id="profilePic" onclick="uploadPFP()" src="https://via.placeholder.com/100">
+      <h2 id="profileName">Username</h2>
+      <input type="file" id="pfpInput" accept="image/*" style="display:none" onchange="setPFP(event)">
+    </div>
+    <h3>Your Friends</h3>
+    <ul id="profileFriendsList"></ul>
+  </div>
+
+</div>
+
+  </div>
+</div><script>
+let users = JSON.parse(localStorage.getItem('users')||'{}');
+let conversations = JSON.parse(localStorage.getItem('conversations')||'{}');
+let currentUser = null;
+let currentChat = null;
+
+function saveAll(){localStorage.setItem('users',JSON.stringify(users));localStorage.setItem('conversations',JSON.stringify(conversations));}
+function showSection(id){document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));document.getElementById(id).classList.add('active');}
+function showAppSection(id){document.querySelectorAll('#appSection .section').forEach(s=>s.classList.remove('active'));document.getElementById(id).classList.add('active');}
+function norm(u){return String(u||'').trim().toLowerCase();}
+function validUsername(u){return /^[a-z0-9_]{3,20}$/.test(u);}
+function convKey(a,b){return [a,b].sort().join('|');}
+async function hashPassword(t){const e=new TextEncoder().encode(t);const h=await crypto.subtle.digest('SHA-256',e);return Array.from(new Uint8Array(h)).map(b=>b.toString(16).padStart(2,'0')).join('');}
+
+async function signup(){
+  let u=norm(document.getElementById('signupUser').value),p=document.getElementById('signupPass').value;
+  if(!validUsername(u)) return alert('Invalid username');
+  if(users[u]) return alert('Taken');
+  users[u]={passwordHash:await hashPassword(p),friends:[],requests:[],pfp:'https://via.placeholder.com/100'};
+  saveAll();
+  currentUser=u;
+  localStorage.setItem('currentUser',u);
+  showSection('appSection');showAppSection('messagesSection');updateAll();
+}
+
+async function login(){
+  let u=norm(document.getElementById('loginUser').value),p=document.getElementById('loginPass').value;
+  if(!users[u]) return alert('Invalid');
+  if(users[u].passwordHash!==await hashPassword(p)) return alert('Invalid');
+  currentUser=u;
+  localStorage.setItem('currentUser',u);
+  showSection('appSection');showAppSection('messagesSection');updateAll();
+}
+
+function logout(){localStorage.removeItem('currentUser');currentUser=null;showSection('loginSection');}
+
+function addFriend(){
+  let f=norm(document.getElementById('searchFriend').value);
+  if(!users[f]) return alert('No user');
+  if(f===currentUser) return alert('No');
+  if(!users[f].requests) users[f].requests=[];
+  if(users[f].requests.includes(currentUser)) return alert('Already');
+  users[f].requests.push(currentUser);
+  saveAll();updateAll();alert('Sent');
+}
+
+function acceptFriend(f){
+  if(!users[currentUser].friends.includes(f)) users[currentUser].friends.push(f);
+  if(!users[f].friends.includes(currentUser)) users[f].friends.push(currentUser);
+  users[currentUser].requests=users[currentUser].requests.filter(r=>r!==f);
+  saveAll();updateAll();
+}
+
+function updateFriends(){
+  let list=document.getElementById('friendList');list.innerHTML='';
+  users[currentUser].friends.forEach(f=>{
+    let t=document.createElement('div');t.className='friend-tile';t.onclick=()=>openChat(f);
+    let img=document.createElement('img');img.className='friend-pfp';img.src=users[f].pfp;
+    let n=document.createElement('div');n.className='friend-name';n.textContent=f;
+    t.appendChild(img);t.appendChild(n);list.appendChild(t);
+  });
+}
+
+function updateRequests(){
+  let ul=document.getElementById('friendRequests');ul.innerHTML='';
+  users[currentUser].requests.forEach(r=>{
+    let li=document.createElement('li');li.className='friend-item';li.textContent=r;
+    let btn=document.createElement('button');btn.textContent='Accept';btn.onclick=()=>acceptFriend(r);
+    li.appendChild(btn);ul.appendChild(li);
+  });
+}
+
+function updateProfile(){
+  document.getElementById('profileName').textContent=currentUser;
+  document.getElementById('profilePic').src=users[currentUser].pfp;
+  let pf=document.getElementById('profileFriendsList');pf.innerHTML='';
+  users[currentUser].friends.forEach(f=>{let li=document.createElement('li');li.textContent=f;pf.appendChild(li);});
+}
+
+function updateAll(){updateFriends();updateRequests();updateProfile();showMessages();}
+
+function openChat(f){currentChat=f;document.getElementById('chatWithTitle').textContent='Chat with '+f;if(!conversations[convKey(currentUser,f)])conversations[convKey(currentUser,f)]=[];showMessages();}
+function sendMessage(){let t=document.getElementById('messageInput').value.trim();if(!t)return;let k=convKey(currentUser,currentChat);conversations[k].push({from:currentUser,text:t,time:new Date().toLocaleTimeString()});saveAll();document.getElementById('messageInput').value='';showMessages();}
+
+function showMessages(){
+  let el=document.getElementById('messages');el.innerHTML='';
+  if(!currentChat){el.innerHTML='<div>Select a friend</div>';return;}
+  let k=convKey(currentUser,currentChat);
+  conversations[k].forEach(m=>{
+    let d=document.createElement('div');d.className='bubble '+(m.from===currentUser?'sent':'received');
+    let t=document.createElement('div');t.textContent=m.text;
+    let tm=document.createElement('div');tm.className='time';tm.textContent=m.time;
+    d.appendChild(t);d.appendChild(tm);el.appendChild(d);
+  });
+  el.scrollTop=el.scrollHeight;
+}
+
+function typing(){document.getElementById('typingIndicator').textContent='Typing...';setTimeout(()=>{document.getElementById('typingIndicator').textContent='';},1000);}
+function uploadPFP(){document.getElementById('pfpInput').click();}
+function setPFP(e){let f=e.target.files[0];let r=new FileReader();r.onload=()=>{users[currentUser].pfp=r.result;saveAll();updateAll();};r.readAsDataURL(f);}
+function filterFriends(){let q=document.getElementById('searchDM').value.toLowerCase();Array.from(document.querySelectorAll('.friend-name')).forEach(n=>{n.parentElement.style.display=n.textContent.toLowerCase().includes(q)?'flex':'none';});}
+function togglePass(id){let el=document.getElementById(id);el.type=el.type==='password'?'text':'password';}
+
+(function init(){
+  let saved=localStorage.getItem('currentUser');
+  if(saved&&users[saved]){currentUser=saved;showSection('appSection');showAppSection('messagesSection');updateAll();}
+})();
+</script></body>
+</html>
